@@ -1,0 +1,68 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -o police-simulator-apk-project.zip
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Init Capacitor
+        run: npx cap init "美国警察模拟器" com.tingyu.police --web-dir www
+
+      - name: Add Android
+        run: npx cap add android
+
+      - name: Copy icon
+        run: |
+          for d in android/app/src/main/res/mipmap-*; do
+            [ -d "$d" ] || continue
+            [ -f "$d/ic_launcher.png" ] && cp -f icon.png "$d/ic_launcher.png" || true
+            [ -f "$d/ic_launcher_round.png" ] && cp -f icon.png "$d/ic_launcher_round.png" || true
+          done
+
+      - name: Set landscape orientation
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          if 'android:screenOrientation' not in s:
+              s, n = re.subn(r'(<activity\b)', r'\1 android:screenOrientation="landscape"', s, count=1)
+              print('patched', n)
+          p.write_text(s)
+          print(p.read_text())
+          PY
+
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: police-simulator-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
