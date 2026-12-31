@@ -58,6 +58,35 @@ jobs:
           print(p.read_text())
           PY
 
+      - name: Set display cutout mode
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          if 'android:layoutInDisplayCutoutMode' not in s:
+              s, n = re.subn(r'(<activity\b)', r'\1 android:layoutInDisplayCutoutMode="shortEdges"', s, count=1)
+              print('patched cutout', n)
+          p.write_text(s)
+          print(p.read_text())
+          PY
+
+      - name: Set dark window background
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          files = list(pathlib.Path('android/app/src/main/res').glob('values*/styles.xml'))
+          print('styles files', files)
+          for p in files:
+              s = p.read_text()
+              if 'android:windowBackground' in s:
+                  s = re.sub(r'(<item name="android:windowBackground">)[^<]*(</item>)', r'\g<1>#0d1524\g<2>', s)
+              else:
+                  s = s.replace('</style>', '        <item name="android:windowBackground">#0d1524</item>\n    </style>')
+              p.write_text(s)
+              print(p, p.read_text())
+          PY
+
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
 
