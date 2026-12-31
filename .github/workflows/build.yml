@@ -62,27 +62,32 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, re
-          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
-          s = p.read_text()
-          if 'android:layoutInDisplayCutoutMode' not in s:
-              s, n = re.subn(r'(<activity\b)', r'\1 android:layoutInDisplayCutoutMode="shortEdges"', s, count=1)
-              print('patched cutout', n)
-          p.write_text(s)
-          print(p.read_text())
+          # android:layoutInDisplayCutoutMode is not a valid <activity> attribute;
+          # the theme item android:windowLayoutInDisplayCutoutMode=shortEdges is.
+          for p in pathlib.Path('android/app/src/main/res').glob('values*/styles.xml'):
+              s = p.read_text()
+              def fix(m):
+                  block = m.group(0)
+                  if 'windowLayoutInDisplayCutoutMode' in block:
+                      return re.sub(r'(<item name="android:windowLayoutInDisplayCutoutMode">)[^<]*(</item>)', r'\g<1>shortEdges\g<2>', block)
+                  return block.replace('</style>', '        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n    </style>')
+              s = re.sub(r'<style\b.*?</style>', fix, s, flags=re.S)
+              p.write_text(s)
+              print(p, p.read_text())
           PY
 
       - name: Set dark window background
         run: |
           python3 - <<'PY'
           import pathlib, re
-          files = list(pathlib.Path('android/app/src/main/res').glob('values*/styles.xml'))
-          print('styles files', files)
-          for p in files:
+          for p in pathlib.Path('android/app/src/main/res').glob('values*/styles.xml'):
               s = p.read_text()
-              if 'android:windowBackground' in s:
-                  s = re.sub(r'(<item name="android:windowBackground">)[^<]*(</item>)', r'\g<1>#0d1524\g<2>', s)
-              else:
-                  s = s.replace('</style>', '        <item name="android:windowBackground">#0d1524</item>\n    </style>')
+              def fix(m):
+                  block = m.group(0)
+                  if 'android:windowBackground' in block:
+                      return re.sub(r'(<item name="android:windowBackground">)[^<]*(</item>)', r'\g<1>#0d1524\g<2>', block)
+                  return block.replace('</style>', '        <item name="android:windowBackground">#0d1524</item>\n    </style>')
+              s = re.sub(r'<style\b.*?</style>', fix, s, flags=re.S)
               p.write_text(s)
               print(p, p.read_text())
           PY
